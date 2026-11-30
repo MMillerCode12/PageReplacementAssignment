@@ -1,0 +1,4 @@
+/home/millemj3/cis_452/MISC/PageAssignment/CMakeFiles/vmtrace.dir
+/home/millemj3/cis_452/MISC/PageAssignment/CMakeFiles/short-loop.dir
+/home/millemj3/cis_452/MISC/PageAssignment/CMakeFiles/edit_cache.dir
+/home/millemj3/cis_452/MISC/PageAssignment/CMakeFiles/rebuild_cache.dir
