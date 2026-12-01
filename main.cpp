@@ -16,7 +16,7 @@ struct Frame {
     bool referenced;
 };
 
-bool fifo(std::vector<Frame>& frames, int pageNumber, int pageAlloc) {
+bool fifo(std::vector<Frame>& frames, uint64_t pageNumber, int pageAlloc) {
     
     for (int i = 0; i < frames.size(); i++) {
         if (frames[i].pageNumber == pageNumber) {
@@ -34,7 +34,7 @@ bool fifo(std::vector<Frame>& frames, int pageNumber, int pageAlloc) {
     return true;
 }
 
-bool lru(std::vector<Frame>& frames, int pageNumber, int pageAlloc) {
+bool lru(std::vector<Frame>& frames, uint64_t pageNumber, int pageAlloc) {
 
     for (int i = 0; i < frames.size(); i++) {
         if (frames[i].pageNumber == pageNumber) {
@@ -55,7 +55,7 @@ bool lru(std::vector<Frame>& frames, int pageNumber, int pageAlloc) {
     return true;
 }
 
-bool clockPolicy(std::vector<Frame>& frames, int pageNumber, int pageAlloc, int& clockHand) {
+bool clockPolicy(std::vector<Frame>& frames, uint64_t pageNumber, int pageAlloc, int& clockHand) {
 
     for (int i = 0; i < frames.size(); i++) {
         if (frames[i].pageNumber == pageNumber) {
@@ -84,8 +84,32 @@ bool clockPolicy(std::vector<Frame>& frames, int pageNumber, int pageAlloc, int&
 
 }
 
-bool lfu(std::vector<Frame>& frames, int pageNumber, int pageAlloc) {
+bool lfu(std::vector<Frame>& frames, uint64_t pageNumber, int pageAlloc) {
+    
+    for (int i = 0; i < frames.size(); i++) {
+        if (frames[i].pageNumber == pageNumber) {
+            frames[i].frequency++;
+            return false; 
+        }
+    }
 
+    if (frames.size() < pageAlloc) {
+        frames.push_back({pageNumber, 1, false});
+    } else {
+        int replacementIndex = 0;
+        int lowestFrequency = frames[0].frequency;
+
+        for (int i = 1; i < frames.size(); i++) {
+            if (frames[i].frequency < lowestFrequency) {
+                lowestFrequency = frames[i].frequency;
+                replacementIndex = i;
+            }
+        }
+
+        frames[replacementIndex] = {pageNumber, 1, false};
+    }
+
+    return true;
 }
 
 int main(int argc, char* argv[]) {
