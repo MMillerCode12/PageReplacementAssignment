@@ -211,11 +211,18 @@ int main(int argc, char* argv[]) {
                     return 1;
             }
 
-
-            std::cout << "[" << memRefs << "/" << pgFaults << "] At: " << std::hex << regs.rip << std::dec << "   Page: " << pageNumber << std::endl;
+            if (verbose) { 
+                std::cout << "[" << memRefs << "/" << pgFaults << "] At: " << std::hex << regs.rip << std::dec << "   Page: " << pageNumber << std::endl;
+            }
+            
 
             // Continue tracing to the next system call of the child process
             ptrace((__ptrace_request) PTRACE_SINGLESTEP, ch_pid, nullptr, nullptr);
+        }
+
+        if (quiet || !verbose) {
+            std::cout << "Memory References: " << memRefs << std::endl;
+            std::cout << "Page Faults: " << pgFaults << std::endl;
         }
 
         std::cout << "From Parent" << std::endl;
