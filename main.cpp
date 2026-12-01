@@ -171,6 +171,7 @@ int main(int argc, char* argv[]) {
         perror("After PTRACE_SYSCALL");
 
         long pageSize = sysconf(_SC_PAGESIZE);
+        bool pageFaultOccurred = false;
 
         while(true) {
             pid_t who = wait(nullptr);
@@ -192,18 +193,22 @@ int main(int argc, char* argv[]) {
 
             if (policy == "fifo") {
                 if (fifo(frames, pageNumber, pageAlloc)) {
+                    pageFaultOccurred = true;
                     pgFaults++;
                 }
             } else if (policy == "lru") {
                 if (lru(frames, pageNumber, pageAlloc)) {
+                    pageFaultOccurred = true;
                     pgFaults++;
                 }
             } else if (policy == "clock") {
                 if (clockPolicy(frames, pageNumber, pageAlloc, clockHand)) {
+                    pageFaultOccurred = true;
                     pgFaults++;
                 }
             } else if (policy == "lfu") {
                 if (lfu(frames, pageNumber, pageAlloc)) {
+                    pageFaultOccurred = true;
                     pgFaults++;
                 }
             } else {
@@ -211,8 +216,14 @@ int main(int argc, char* argv[]) {
                     return 1;
             }
 
-            if (verbose) { 
-                std::cout << "[" << memRefs << "/" << pgFaults << "] At: " << std::hex << regs.rip << std::dec << "   Page: " << pageNumber << std::endl;
+            if (!quiet) {
+                if (pageFaultOccurred) {
+                    std::cout << "[" << memRefs << "/" << pgFaults << "] At: " << std::hex << regs.rip << std::dec << "   Page: " << pageNumber << std::endl;
+                } else if (!pageFaultOccurred && verbose) {
+                    std::cout << "[" << memRefs << "/" << pgFaults << "] At: " << std::hex << regs.rip << std::dec << "   Page: " << pageNumber << std::endl;
+                }
+                
+                pageFaultOccurred = false;
             }
             
 
@@ -220,10 +231,8 @@ int main(int argc, char* argv[]) {
             ptrace((__ptrace_request) PTRACE_SINGLESTEP, ch_pid, nullptr, nullptr);
         }
 
-        if (quiet || !verbose) {
-            std::cout << "Memory References: " << memRefs << std::endl;
-            std::cout << "Page Faults: " << pgFaults << std::endl;
-        }
+        std::cout << "Memory References: " << memRefs << std::endl;
+        std::cout << "Page Faults: " << pgFaults << std::endl;
 
         std::cout << "From Parent" << std::endl;
     }
