@@ -223,7 +223,7 @@ int main(int argc, char* argv[]) {
         if (quiet || !verbose) {
             std::cout << "Memory References: " << memRefs << std::endl;
             std::cout << "Page Faults: " << pgFaults << std::endl;
-        }
+        
 
         std::cout << "From Parent" << std::endl;
     }
