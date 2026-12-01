@@ -6,6 +6,87 @@
 #include <sys/user.h>
 #include <linux/ptrace.h>
 #include <cstdint>
+#include <vector>
+#include <algorithm>
+#include <string>
+
+struct Frame {
+    uint64_t pageNumber;
+    uint64_t frequency;
+    bool referenced;
+};
+
+bool fifo(std::vector<Frame>& frames, int pageNumber, int pageAlloc) {
+    
+    for (int i = 0; i < frames.size(); i++) {
+        if (frames[i].pageNumber == pageNumber) {
+            return false; 
+        }
+    }
+    
+    if (frames.size() < pageAlloc) {
+        frames.push_back({pageNumber, 0, false});
+    } else {
+        frames.erase(frames.begin());
+        frames.push_back({pageNumber, 0, false});
+    }
+
+    return true;
+}
+
+bool lru(std::vector<Frame>& frames, int pageNumber, int pageAlloc) {
+
+    for (int i = 0; i < frames.size(); i++) {
+        if (frames[i].pageNumber == pageNumber) {
+            frames.erase(frames.begin() + i);
+            frames.push_back({pageNumber, 0, false});
+            
+            return false; 
+        }
+    }
+
+    if (frames.size() < pageAlloc) {
+        frames.push_back({pageNumber, 0, false});
+    } else {
+        frames.erase(frames.begin());
+        frames.push_back({pageNumber, 0, false});
+    }
+
+    return true;
+}
+
+bool clockPolicy(std::vector<Frame>& frames, int pageNumber, int pageAlloc, int& clockHand) {
+
+    for (int i = 0; i < frames.size(); i++) {
+        if (frames[i].pageNumber == pageNumber) {
+            frames[i].referenced = true;
+            return false; 
+        }
+    }
+
+    if (frames.size() < pageAlloc) {
+        frames.push_back({pageNumber, 0, false});
+    } else {
+        while (true) {
+            if (!frames[clockHand].referenced) {
+                frames[clockHand] = {pageNumber, 0, false};
+                clockHand = (clockHand + 1) % pageAlloc;
+                break;
+            } else {
+                frames[clockHand].referenced = false;
+                clockHand = (clockHand + 1) % pageAlloc;
+            }
+        }
+    }
+
+    return true;
+
+
+}
+
+bool lfu(std::vector<Frame>& frames, int pageNumber, int pageAlloc) {
+
+}
 
 int main(int argc, char* argv[]) {
     
@@ -15,42 +96,46 @@ int main(int argc, char* argv[]) {
     bool verbose = false;
     int programStart = 0;
     int currentIndex = 1;
+    std::vector<Frame> frames;
     
-    while (currentIndex != nullptr && argv[currentIndex] != nullptr) {
-        switch (argv[currentIndex]) {
-            case "-p":
-                policy = argv[currentIndex + 1];
-                currentIndex += 2;
-                break;
-            case "-n":
-                pageAlloc = std::stoi(argv[currentIndex + 1]);
-                currentIndex += 2;
-                break;
-            case "-q":
-                quiet = true;
-                currentIndex += 1;
-                break;
-            case "-v":
-                verbose = true;
-                currentIndex += 1;
-                break;
-            default:
-                programStart = currentIndex;
-                currentIndex = nullptr; // exit loop
-                break;
+    while (currentIndex != -1 && argv[currentIndex] != nullptr) {
+        if (std::string(argv[currentIndex]) == "-p") {
+            policy = argv[currentIndex + 1];
+            currentIndex += 2;
+        } else if (std::string(argv[currentIndex]) == "-n") {
+            pageAlloc = std::stoi(argv[currentIndex + 1]);
+
+            if (pageAlloc <= 0) {
+                perror("Page allocation must be a positive integer");
+                return 1;
+            }
+
+            currentIndex += 2;
+        } else if (std::string(argv[currentIndex]) == "-q") {
+            quiet = true;
+            currentIndex += 1;
+        } else if (std::string(argv[currentIndex]) == "-v") {
+            verbose = true;
+            currentIndex += 1;
+        } else {
+            programStart = currentIndex;
+            currentIndex = -1; // exit loop
         }
     }
-    
-    
-    
+
+    frames.reserve(pageAlloc);
+
+    int memRefs = 0;
+    int pgFaults = 0;
+    int clockHand = 0;
     
     pid_t ch_pid = fork();
+
     if (ch_pid == 0) {
         // Tell parent to trace this process
         ptrace(static_cast<__ptrace_request>(PTRACE_TRACEME), getpid(), nullptr, nullptr);
         raise(SIGSTOP); // stop myself so the parent can start tracing
-        char *args[] = {"./short-loop", NULL};
-        execvp(args[0], args);
+        execvp(argv[programStart], &argv[programStart]);
     } else {
         // Wait for the child to stop before starting to trace its system calls
         wait(nullptr);
@@ -75,11 +160,35 @@ int main(int argc, char* argv[]) {
             if (errno)
                 perror("After GETREGS");
 
+            memRefs++;
+
+            
             uint64_t address = regs.rip;
             uint64_t pageNumber = address / pageSize; 
-            std::cout << "Page Number: " << pageNumber << std::endl;
 
-            std::cout << std::hex << regs.rip << std::dec << std::endl;
+            if (policy == "fifo") {
+                if (fifo(frames, pageNumber, pageAlloc)) {
+                    pgFaults++;
+                }
+            } else if (policy == "lru") {
+                if (lru(frames, pageNumber, pageAlloc)) {
+                    pgFaults++;
+                }
+            } else if (policy == "clock") {
+                if (clockPolicy(frames, pageNumber, pageAlloc, clockHand)) {
+                    pgFaults++;
+                }
+            } else if (policy == "lfu") {
+                if (lfu(frames, pageNumber, pageAlloc)) {
+                    pgFaults++;
+                }
+            } else {
+                    std::cerr << "Unknown policy: " << policy << std::endl;
+                    return 1;
+            }
+
+
+            std::cout << "[" << memRefs << "/" << pgFaults << "] At: " << std::hex << regs.rip << std::dec << "   Page: " << pageNumber << std::endl;
 
             // Continue tracing to the next system call of the child process
             ptrace((__ptrace_request) PTRACE_SINGLESTEP, ch_pid, nullptr, nullptr);
@@ -89,3 +198,4 @@ int main(int argc, char* argv[]) {
     }
     return 0;
 }
+
